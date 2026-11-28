@@ -1,0 +1,260 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Bobo’s Gulazh</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2a1a10;font-family:"Trebuchet MS",Verdana,sans-serif;color:#fff;user-select:none}
+canvas{display:block}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(40,20,5,.55);z-index:5}
+.ov.h{display:none}
+h1{font-size:clamp(34px,8vw,84px);margin:0;color:#ffd35a;text-shadow:0 5px 0 #8a3b0c,0 0 30px #ff9d2e;letter-spacing:2px}
+.box{background:#4a2a14;border:4px solid #ffd35a;border-radius:18px;padding:16px 22px;max-width:520px;box-shadow:0 6px 0 #1a0d05}
+button{font:bold 20px inherit;font-family:inherit;background:#e8892b;color:#fff;border:4px solid #fff3c4;border-radius:14px;padding:10px 26px;margin:8px;cursor:pointer;box-shadow:0 5px 0 #7a3a0b}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #7a3a0b}
+#hud{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));top:calc(12px + env(safe-area-inset-top,0px));z-index:2;pointer-events:none}
+.bar{width:230px;height:22px;border:4px solid #fff;border-radius:16px;background:#4a1d10;margin-bottom:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(#ff6b6b,#c0282d);width:100%}
+#sp{height:12px}#sp i{background:linear-gradient(#7ef08a,#2aa84a)}
+#bowls{font-size:26px;font-weight:bold;text-shadow:0 2px 0 #000}#bowls span{display:inline-block;animation:bub 1s infinite}
+@keyframes bub{50%{transform:translateY(-4px) scale(1.12)}}
+#buffs{font-size:13px;max-width:260px;text-shadow:0 2px 0 #000}
+#obj{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(12px + env(safe-area-inset-top,0px));max-width:280px;background:#4a2a14cc;border:3px solid #ffd35a;border-radius:12px;padding:8px 12px;font-size:14px;z-index:2}
+#dlg{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(620px,90vw);background:#fff3c4;color:#4a2a14;border:5px solid #8a3b0c;border-radius:18px;padding:12px 18px;font-size:17px;z-index:3;display:none;box-shadow:0 6px 0 #0006}
+#stir{position:fixed;left:50%;top:30%;transform:translateX(-50%);width:300px;text-align:center;font-size:26px;font-weight:bold;display:none;z-index:3;text-shadow:0 3px 0 #000}
+#stir .bar{width:100%}#stir i{background:linear-gradient(#ffe27a,#f08a1c)}
+#unst{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:13px;padding:5px 10px;margin:0;z-index:2;border-width:2px}
+#pb{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font-size:12px;opacity:.7;z-index:1;pointer-events:none}
+</style></head><body>
+<div id="hud"><div class="bar" id="hp"><i id="hpf"></i></div><div class="bar" id="sp"><i id="spf"></i></div><div id="bowls"><span>🍲</span> <b id="bn">0</b></div><div id="buffs"></div></div>
+<div id="obj"></div><div id="dlg"></div><div id="stir">MASH SPACE TO STIR!<div class="bar"><i id="stf" style="width:0"></i></div></div>
+<button id="unst">Unstuck / Respawn</button><div id="pb">Esc = pause</div>
+<div class="ov" id="title"><h1>BOBO’S<br>GULAZH</h1><div class="box" style="margin-top:14px">A rogue whirlwind swept Bobo to the Kingdom of Far-Far-Simmer! Gather 4 Sacred Ingredients and brew the Royal Gulazh to open the portal home.</div><button id="go">▶ START ADVENTURE</button></div>
+<div class="ov h" id="pause"><div class="box"><h2 style="margin-top:0;color:#ffd35a">PAUSED</h2><div style="text-align:left;line-height:1.6;font-size:15px">WASD / Arrows – move<br>Mouse drag / Q &amp; E – orbit camera<br>Space – jump (+ double jump)<br>Shift – sprint zoomies<br>F / Left click – Super Bark<br>R / Right click – Sniff &amp; Dig</div><button id="res">Resume</button><button id="rsp">Respawn at Cauldron</button></div></div>
+<div class="ov h" id="end"><h1 style="font-size:clamp(30px,6vw,60px)">GULAZH COMPLETE!</h1><div class="box" id="stats" style="font-size:20px;line-height:1.7"></div><button onclick="location.reload()">Play Again</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=id=>document.getElementById(id),rnd=(a,b)=>a+Math.random()*(b-a);
+let sd=7;const sr=()=>(sd=(sd*16807)%2147483647)/2147483647;
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const S=new T.Scene();S.background=new T.Color(0xffc98a);S.fog=new T.Fog(0xffc98a,45,150);
+const cam=new T.PerspectiveCamera(60,innerWidth/innerHeight,.1,300);
+S.add(new T.HemisphereLight(0xfff2cc,0x6a8a4a,.85));
+const sun=new T.DirectionalLight(0xffd080,1.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);const sc=sun.shadow.camera;sc.left=sc.bottom=-35;sc.right=sc.top=35;sc.far=120;S.add(sun,sun.target);
+addEventListener("resize",()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()});
+const M=(c,e)=>new T.MeshStandardMaterial({color:c,flatShading:true,roughness:.85,emissive:e||0});
+const SP=r=>new T.SphereGeometry(r,12,10),CY=(a,b,h,s)=>new T.CylinderGeometry(a,b,h,s||10);
+function add(g,c,x,y,z,par,sx,sy,sz){const m=new T.Mesh(g,typeof c=="number"?M(c):c);m.position.set(x,y,z);if(sx)m.scale.set(sx,sy||sx,sz||sx);m.castShadow=m.receiveShadow=true;(par||S).add(m);return m}
+const B=[];
+function box(x0,x1,z0,z1,top,bot,col){const m=add(new T.BoxGeometry(x1-x0,top-bot,z1-z0),col,(x0+x1)/2,(top+bot)/2,(z0+z1)/2);const b={x0,x1,z0,z1,top,bot,m};B.push(b);return b}
+function disc(x,z,r,c){const m=add(new T.CircleGeometry(r,32),c,x,.02,z);m.rotation.x=-Math.PI/2;m.castShadow=false}
+/* ---------- audio ---------- */
+let AC;function au(){AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}
+function tone(f,d,t,v,s,fe){if(!AC)return;try{const o=AC.createOscillator(),g=AC.createGain(),n=AC.currentTime+(s||0);o.type=t||"sine";o.frequency.setValueAtTime(f,n);if(fe)o.frequency.exponentialRampToValueAtTime(fe,n+d);g.gain.setValueAtTime(v||.1,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g);g.connect(AC.destination);o.start(n);o.stop(n+d+.05)}catch(e){}}
+const sBark=()=>{tone(950,.1,"square",.09,0,600);tone(1150,.09,"square",.08,.12,650)},sChime=()=>[880,1175,1568,2093].forEach((f,i)=>tone(f,.4,"sine",.07,i*.1)),sDig=()=>{tone(90,.15,"sawtooth",.15,0,40);tone(80,.15,"sawtooth",.12,.18,40)},sBell=()=>{tone(660,1,"sine",.1);tone(990,.8,"triangle",.05)},sFan=()=>[523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,.35,"square",.06,i*.17)),sHit=()=>tone(160,.2,"sawtooth",.1,0,60);
+const mel=[293,349,440,392,349,293,330,349,293,349,440,523,440,392,349,330],bas=[147,147,175,131];let mi=0,paused=false;
+setInterval(()=>{if(!AC||paused)return;tone(mel[mi%16],.22,"triangle",.045);if(mi%4==0)tone(bas[(mi/4|0)%4],.8,"sine",.07);if(mi%2==1)tone(1760,.05,"square",.012);mi++},230);
+/* ---------- fx ---------- */
+const tex=(()=>{const c=document.createElement("canvas");c.width=c.height=32;const x=c.getContext("2d"),g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,"#fff");g.addColorStop(1,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,32,32);return new T.CanvasTexture(c)})();
+const FX=[];
+function fx(x,y,z,col,vx,vy,vz,life,sz,g){let f=FX.find(f=>f.l<=0);if(!f){if(FX.length>260)return;const s=new T.Sprite(new T.SpriteMaterial({map:tex,blending:T.AdditiveBlending,depthWrite:false,transparent:true}));S.add(s);f={s,l:0};FX.push(f)}f.l=f.m=life;f.v=[vx,vy,vz];f.sz=sz||.5;f.g=g||0;f.s.position.set(x,y,z);f.s.material.color.set(col);f.s.visible=true}
+function burst(x,y,z,col,n,sp){for(let i=0;i<n;i++)fx(x,y,z,col,rnd(-sp,sp),rnd(0,sp),rnd(-sp,sp),rnd(.5,1),.5,6)}
+function updFX(dt){for(const f of FX){if(f.l<=0)continue;f.l-=dt;if(f.l<=0){f.s.visible=false;continue}f.v[1]-=f.g*dt;f.s.position.x+=f.v[0]*dt;f.s.position.y+=f.v[1]*dt;f.s.position.z+=f.v[2]*dt;const k=f.l/f.m;f.s.scale.setScalar(f.sz*k+.05);f.s.material.opacity=k}}
+/* ---------- Bobo ---------- */
+function mkBoboOld(){const g=new T.Group(),b=new T.Group();g.add(b);const W=M(0xfffaf0,0x2a2a2a);
+add(SP(.62),W,0,.85,0,b,1,.9,1.15);
+const h=new T.Group();h.position.set(0,1.45,.55);b.add(h);
+add(SP(.48),W,0,0,0,h);add(SP(.3),W,0,-.14,.36,h,1,.8,1);add(SP(.09),0x111111,0,-.04,.65,h);
+add(SP(.075),0x111111,-.21,.1,.4,h);add(SP(.075),0x111111,.21,.1,.4,h);add(SP(.3),W,0,.42,-.05,h);
+const e1=new T.Group(),e2=new T.Group();e1.position.set(-.4,.15,0);e2.position.set(.4,.15,0);h.add(e1,e2);
+add(SP(.2),W,-.1,-.25,0,e1,.5,1.3,.9);add(SP(.2),W,.1,-.25,0,e2,.5,1.3,.9);
+const legs=[];[[-.3,.4],[.3,.4],[-.3,-.4],[.3,-.4]].forEach(([x,z])=>{const l=new T.Group();l.position.set(x,.5,z);b.add(l);add(CY(.15,.17,.5),W,0,-.22,0,l);legs.push(l)});
+const tl=new T.Group();tl.position.set(0,1.1,-.7);b.add(tl);const tr=add(new T.TorusGeometry(.2,.1,8,12,4.7),W,0,.2,0,tl);tr.rotation.y=Math.PI/2;
+g.scale.setScalar(1.15);S.add(g);return{g,b,h,e1,e2,legs,tl}}
+function furTex(){const cs=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle=arguments.length?'#fff':'#fff';return[c,x]});const[[c1,x1],[c2,x2]]=cs;x1.fillStyle='#f8f3e6';x1.fillRect(0,0,256,256);x2.fillStyle='#808080';x2.fillRect(0,0,256,256);
+for(let i=0;i<1100;i++){const a=Math.random()*256,b=Math.random()*256,r=3+Math.random()*8,s=Math.random()*6,e=s+3.4,w=Math.random()<.5;x1.lineWidth=x2.lineWidth=2.4;x1.strokeStyle=w?'#e4d9c1':'#ffffff';x2.strokeStyle=w?'#2a2a2a':'#ffffff';for(const x of[x1,x2]){x.beginPath();x.arc(a,b,r,s,e);x.stroke()}}
+const mk=c=>{const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(3,2);return t};return[mk(c1),mk(c2)]}
+const[FT,FB]=furTex();
+const FUR=new T.MeshStandardMaterial({map:FT,bumpMap:FB,bumpScale:4,roughness:1,emissive:0x1c1914});
+function tufts(par,sx,sy,sz,n,s,ox,oy,oz){const im=new T.InstancedMesh(SP(1),FUR,n),d=new T.Object3D();for(let i=0;i<n;i++){const u=Math.random()*6.28,v=Math.acos(Math.random()*2-1),k=s*(.7+Math.random()*.6);d.position.set(ox+Math.sin(v)*Math.cos(u)*sx,oy+Math.cos(v)*sy,oz+Math.sin(v)*Math.sin(u)*sz);d.scale.setScalar(k);d.updateMatrix();im.setMatrixAt(i,d.matrix)}im.castShadow=true;im.frustumCulled=false;par.add(im)}
+function mkBobo(){const g=new T.Group(),b=new T.Group();g.add(b);
+const DK=new T.MeshStandardMaterial({color:0x0e0e0e,roughness:.2}),RIM=M(0x5a4a3c),WH=new T.MeshBasicMaterial({color:0xffffff});
+add(SP(.62),FUR,0,.85,0,b,.95,.88,1.2);tufts(b,.59,.55,.74,46,.2,0,.85,0);
+add(SP(.45),FUR,0,.95,.62,b,1.1,1,.8);tufts(b,.5,.45,.36,16,.18,0,.95,.62);
+const h=new T.Group();h.position.set(0,1.4,.66);b.add(h);
+add(SP(.5),FUR,0,0,0,h,1.05,1,1);tufts(h,.5,.5,.46,30,.17,0,0,0);
+add(SP(.3),FUR,0,-.15,.4,h,1,.8,1.1);
+add(SP(.32),FUR,0,.36,0,h,1.2,.8,1.1);tufts(h,.34,.14,.3,12,.2,0,.42,0);
+add(SP(.1),DK,0,-.1,.7,h,1.25,.9,1);add(SP(.025),WH,.03,-.06,.78,h);
+add(new T.BoxGeometry(.2,.025,.04),DK,0,-.27,.62,h);add(new T.BoxGeometry(.025,.12,.04),DK,0,-.19,.66,h);
+add(SP(.15),RIM,.2,.1,.38,h,1,.9,.5);add(SP(.15),RIM,-.2,.1,.38,h,1,.9,.5);
+add(SP(.085),DK,.2,.1,.44,h);add(SP(.022),WH,.23,.14,.51,h);
+add(SP(.085),DK,-.2,.1,.44,h,1.25,.3,1);
+add(SP(.1),FUR,.2,.27,.38,h,1.4,.7,.8);add(SP(.1),FUR,-.2,.27,.38,h,1.4,.7,.8);
+const e1=new T.Group(),e2=new T.Group();e1.position.set(-.47,.15,-.02);e2.position.set(.47,.15,-.02);h.add(e1,e2);
+add(SP(.3),FUR,-.08,-.3,0,e1,.5,1.4,.9);tufts(e1,.15,.42,.27,12,.13,-.08,-.3,0);
+add(SP(.3),FUR,.08,-.3,0,e2,.5,1.4,.9);tufts(e2,.15,.42,.27,12,.13,.08,-.3,0);
+const legs=[];[[-.3,.42],[.3,.42],[-.3,-.5],[.3,-.5]].forEach(([x,z],i)=>{const l=new T.Group();l.position.set(x,.55,z);b.add(l);add(CY(.16,.19,.5,12),FUR,0,-.25,0,l);tufts(l,.17,.25,.17,7,.13,0,-.25,0);add(SP(.2),FUR,0,-.47,.06,l,1,.7,1.3);if(i<2){add(SP(.045),M(0xe8a0a0),-.05,-.56,.3,l);add(SP(.045),M(0xe8a0a0),.05,-.56,.3,l)}legs.push(l)});
+const tl=new T.Group();tl.position.set(0,1.05,-.88);b.add(tl);add(new T.TorusGeometry(.22,.12,8,14,4.7),FUR,0,.22,0,tl).rotation.y=Math.PI/2;tufts(tl,.2,.3,.2,12,.15,0,.25,0);
+g.scale.setScalar(1.15);S.add(g);return{g,b,h,e1,e2,legs,tl}}
+const bobo=mkBobo();
+/* ---------- world: hub ---------- */
+const GR=add(new T.CircleGeometry(160,40),0x7cc24a,0,0,0);GR.rotation.x=-Math.PI/2;GR.castShadow=false;
+disc(0,0,24,0xd9c49a);disc(-72,0,40,0x3f8a3a);disc(0,-70,34,0x9a9288);disc(75,0,36,0x6d7a3a);
+const cauldron=new T.Group();S.add(cauldron);
+add(SP(2.4),0x222222,0,1.7,0,cauldron,1,.85,1);add(new T.TorusGeometry(2,.25,8,20),0x111111,0,2.6,0,cauldron).rotation.x=Math.PI/2;
+for(let i=0;i<3;i++){const a=i*2.09;add(CY(.25,.2,.8),0x111111,Math.cos(a)*1.6,.3,Math.sin(a)*1.6,cauldron)}
+const stew=add(CY(1.95,1.95,.1,20),M(0x6a3b1c,0x221108),0,2.55,0,cauldron);
+const ladle=new T.Group();ladle.position.y=2.6;cauldron.add(ladle);add(CY(.06,.06,2.2),0x8a5a2a,1,.6,0,ladle).rotation.z=.4;
+box(-2.3,2.3,-2.3,2.3,2.8,0,0x222222).m.visible=false;
+const stewTarget=new T.Color(0x6a3b1c);
+function cottage(x,z,w,c){box(x-w/2,x+w/2,z-w/2,z+w/2,4,0,c);add(new T.ConeGeometry(w*.8,3,4),0xb0402a,x,5.5,z).rotation.y=.78}
+cottage(-15,-13,6,0xe8d2a0);cottage(17,-15,7,0xd8b890);cottage(-18,15,6,0xe0c898);
+function gate(x,z,ry,col){const g=new T.Group();g.position.set(x,0,z);g.rotation.y=ry;S.add(g);add(CY(.7,.8,7),0x8a8a8a,-3,3.5,0,g);add(CY(.7,.8,7),0x8a8a8a,3,3.5,0,g);add(new T.BoxGeometry(7.5,1,1.2),col,0,7,0,g);add(new T.BoxGeometry(1.6,2.4,.2),col,0,5.4,0,g)}
+gate(-25,0,Math.PI/2,0x2f9a3a);gate(0,-25,0,0x8888cc);gate(25,0,Math.PI/2,0x7a8a2a);
+const bales=[[-10,10],[10,10],[-9,-9]].map(([x,z])=>{add(CY(1.5,1.5,1.6,12),0xe8c040,x,.8,z);return{x,z}});
+const chef=new T.Group();chef.position.set(8,0,-8);S.add(chef);add(CY(.8,1,1.8),0xffffff,0,.9,0,chef);add(SP(.55),0xffc0a0,0,2.2,0,chef);add(CY(.5,.6,.8),0xffffff,0,3,0,chef);add(SP(.45),0xffffff,0,3.5,0,chef,1.2,.8,1.2);add(new T.BoxGeometry(1.2,.2,.2),0x442211,0,2.3,.5,chef);
+const portal=new T.Group();portal.position.set(0,3,17);portal.visible=false;S.add(portal);
+const pr1=add(new T.TorusGeometry(2.5,.35,10,28),M(0xffcc33,0xffaa00),0,0,0,portal),pr2=add(new T.TorusGeometry(1.7,.25,10,24),M(0xff7a33,0xff5500),0,0,0,portal);
+/* ---------- zone 1: woods ---------- */
+function tree(x,z,s){box(x-.5,x+.5,z-.5,z+.5,4*s,0,0x6a4020);add(new T.ConeGeometry(2.4*s,5*s,8),0x2f8f3a,x,5*s,z);add(new T.ConeGeometry(1.8*s,4*s,8),0x3aa84a,x,7.5*s,z)}
+for(let i=0;i<55;i++){const x=-72+(sr()-.5)*70,z=(sr()-.5)*80;if(x>-40&&Math.abs(z)<8)continue;if(Math.hypot(x+88,z+18)<6)continue;tree(x,z,.8+sr()*.6)}
+function shroom(x,z,h,c){const b=box(x-1.6,x+1.6,z-1.6,z+1.6,h,0,0xf4ead0);add(SP(2.4),c,x,h-.7,z,0,1,.55,1);b.m.scale.set(.45,1,.45)}
+shroom(-48,-8,1.4,0xe03a3a);shroom(-52,-3,2.8,0xc040e0);
+box(-62,-56,6,7,1,0,0x7a4a20);box(-70,-64,-14,-13,1,0,0x7a4a20);
+const mounds=[[-88,-18,true],[-68,-32,false],[-60,26,false]].map(([x,z,r])=>{const m=new T.Group();m.position.set(x,0,z);S.add(m);add(new T.ConeGeometry(1.6,1,8),0x6a4020,0,.5,0,m);add(new T.BoxGeometry(1.4,.1,.25),0xffe070,0,1.02,0,m).rotation.y=.78;add(new T.BoxGeometry(1.4,.1,.25),0xffe070,0,1.02,0,m).rotation.y=-.78;return{m,x,z,real:r,dug:false}});
+const trail=[];for(let i=0;i<26;i++){const t=i/25,x=-26+(-88+26)*t,z=-18*t+Math.sin(t*9)*3;const s=new T.Sprite(new T.SpriteMaterial({map:tex,color:0xffee66,blending:T.AdditiveBlending,depthWrite:false,transparent:true}));s.position.set(x,.8,z);s.visible=false;S.add(s);trail.push(s)}
+/* ---------- zone 2: kitchen ruins ---------- */
+const plats=[];let movP;
+for(let i=0;i<8;i++){const cx=Math.sin(i*1.3)*4,cz=-50-i*6,top=1.4*(i+1);const b=box(cx-2.5,cx+2.5,cz-2.5,cz+2.5,top,top-1.2,0xa8a090);b.i=i;b.cx=cx;plats.push(b);if(i==4)movP=b;add(new T.ConeGeometry(2.4,2.5,6),0x8a8478,cx,top-2.4,cz).rotation.x=Math.PI}
+const gears=[];for(let i=0;i<5;i++){const g=new T.Group();g.position.set(i%2?12:-12,3+i*2,-55-i*8);S.add(g);add(CY(2.5,2.5,.6,10),0x8a5a2a,0,0,0,g).rotation.x=Math.PI/2;for(let k=0;k<8;k++){const a=k*.785;add(new T.BoxGeometry(.7,.7,.6),0x8a5a2a,Math.cos(a)*2.8,Math.sin(a)*2.8,0,g)}gears.push(g)}
+const bells=[2,4,7].map(i=>{const p=plats[i],g=new T.Group();g.position.set(p.cx,p.top,(p.z0+p.z1)/2);S.add(g);add(CY(.12,.12,3),0x6a4020,-1,1.5,0,g);add(CY(.12,.12,3),0x6a4020,1,1.5,0,g);add(new T.BoxGeometry(2.3,.2,.2),0x6a4020,0,3,0,g);const b=new T.Group();b.position.y=2.8;g.add(b);add(new T.ConeGeometry(.6,.9,10),M(0xf0c030,0x553300),0,-.5,0,b);return{g,b,rung:false,t:0,x:p.cx,y:p.top+2,z:g.position.z,tall:i==7}});
+/* ---------- zone 3: swamp keep ---------- */
+const SC={x:75,z:0};
+const WC=0x7a7a6a;box(53,97,-23,-21,7,0,WC);box(53,97,21,23,7,0,WC);box(97,99,-23,23,7,0,WC);box(53,55,-23,-4,7,0,WC);box(53,55,4,23,7,0,WC);
+const pillars=[[-9,-9],[9,-9],[-9,9],[9,9]].map(([x,z])=>{box(SC.x+x-1.3,SC.x+x+1.3,z-1.3,z+1.3,7,0,0x999080);return{x:SC.x+x,z}});
+for(let i=0;i<6;i++){const x=60+sr()*30,z=(sr()-.5)*36;if(Math.abs(x-75)<4&&Math.abs(z)<4)continue;add(CY(1.5,1.5,.1,12),0x3a5a2a,x,.05,z)}
+function torch(x,z){add(CY(.15,.15,3),0x553322,x,1.5,z);fx(x,3.2,z,0xffaa33,0,.5,0,1,.9)}
+const og=new T.Group();og.position.set(SC.x,0,0);S.add(og);const ogBody=add(SP(1.7),M(0x6a9a3a),0,2,0,og,1.1,1.1,1);add(SP(1.1),M(0x7aae44),0,4.2,.4,og);add(SP(.25),0x222222,-.4,4.4,1.4,og);add(SP(.25),0x222222,.4,4.4,1.4,og);add(CY(.2,.5,2.2),0x7a4a20,2.2,2.4,.5,og);
+const ogre={x:SC.x,z:0,state:"idle",t:2,st:0,hp:3,dead:false,dx:0,dz:0};
+/* ---------- gnomes ---------- */
+const gn=[[-60,12],[-72,-10],[-82,8],[-80,-26],[-92,-8]].map(([x,z])=>{const m=new T.Group();m.position.set(x,0,z);S.add(m);add(new T.ConeGeometry(.55,1,8),0x3a5ad0,0,.5,0,m);add(SP(.35),0xffc0a0,0,1.2,0,m);add(new T.ConeGeometry(.4,.9,8),0xd02a2a,0,1.8,0,m);add(SP(.3),0xffffff,0,.85,.25,m,1,.8,.6);return{m,hx:x,hz:z,st:0,kx:0,kz:0}});
+/* ---------- crates, pickups ---------- */
+const crates=[];[[12,-4],[-12,-6],[-40,14],[6,-38],[60,12],[85,-12],[-75,18]].forEach(([x,z])=>{const b=box(x-.8,x+.8,z-.8,z+.8,1.6,0,0xc08a40);crates.push(b)});
+const items=[];
+const ING={paprika:{n:"Smoked Dragon Paprika",c:0xd1381a,buff:"🌶️ Paprika Speed",t:"Paprika Speed! Bobo runs faster!"},dumpling:{n:"Golden Dumpling",c:0xe8b030,buff:"🥟 Dumpling Triple-Jump",t:"Dumpling Double-Jump… now a triple flap!"},onion:{n:"Giant Onion",c:0xc890d0,buff:"🧅 Garlic Super-Bark",t:"Super-Bark grows louder and wider!"},bay:{n:"Imperial Bay Leaf & Prime Shank",c:0x3aa84a,buff:"🍖 Hearty Stew Regen",t:"Full heal – and Bobo slowly regenerates!"}};
+function drop(type,x,y,z){const g=new T.Group();g.position.set(x,y,z);S.add(g);if(type=="bowl"){add(CY(.5,.3,.35,10),0x8a5a2a,0,.2,0,g);add(CY(.45,.45,.1,10),M(0xe86a1a,0x662200),0,.38,0,g)}else{add(SP(.55),M(ING[type].c,ING[type].c),0,.8,0,g);add(new T.TorusGeometry(.9,.07,6,16),M(0xffffff,0xffffaa),0,.8,0,g)}items.push({g,type,y})}
+[[10,8],[-6,-14],[-30,5],[-50,-4],[-52,-3.6,2.8],[-90,-5],[0,-44],[20,14],[62,-10],[90,10],[-14,2],[-45,-10]].forEach(([x,z,y])=>{drop("bowl",x,y||.4,z)});
+/* ---------- state ---------- */
+const K={};let st="title",yaw=0,pitch=.35,hp=100,stam=100,inv=0,boost=0,bk=0,sn=0,rot=0,bnum=0,barks=0,t0=0,ptime=0,vx=0,vz=0,vy=0,jumps=0,coy=0,ph=0,flap=0,stirP=0,deliverT=0,chefCd=0,dlgT;
+const p=new T.Vector3(0,0,8),carry=[],got={},delivered=[];
+const buff={speed:1,maxJ:2,bark:10,regen:false};
+const rings=[];
+function say(t,ms){const d=$("dlg");d.innerHTML=t;d.style.display="block";clearTimeout(dlgT);dlgT=setTimeout(()=>d.style.display="none",ms||5000)}
+function hurt(n){if(inv>0||st!="play")return;hp-=n;inv=1.3;sHit();if(hp<=0)respawn(true)}
+function respawn(d){p.set(0,0,8);vx=vz=vy=0;hp=100;if(d)say("Oof! Bobo wakes up by the cauldron, dizzy but determined.")}
+/* ---------- input ---------- */
+let drag=null;const cv=R.domElement;
+cv.addEventListener("contextmenu",e=>e.preventDefault());
+cv.addEventListener("mousedown",e=>{if(e.button==2){sniff();return}drag={x:e.clientX,y:e.clientY,m:0}});
+addEventListener("mousemove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;yaw-=dx*.006;pitch=Math.max(.05,Math.min(1.1,pitch+dy*.005))});
+addEventListener("mouseup",()=>{if(drag&&drag.m<6)bark();drag=null});
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();K[k]=1;if(["arrowup","arrowdown"," "].includes(k))e.preventDefault();if(k=="escape"||k=="p")togglePause();if(paused)return;if(k==" "){if(st=="stir")stirPress();else if(st=="play")jump()}if(k=="f")bark();if(k=="r")sniff()});
+addEventListener("keyup",e=>K[e.key.toLowerCase()]=0);
+function togglePause(){if(st=="title"||st=="win")return;paused=!paused;$("pause").classList.toggle("h",!paused)}
+$("res").onclick=togglePause;$("rsp").onclick=()=>{respawn();togglePause()};$("unst").onclick=e=>{respawn();e.target.blur()};
+$("go").onclick=()=>{au();$("title").classList.add("h");st="play";t0=performance.now();say("<b>Bobo:</b> Woof?! Where’s my kitchen?! Talk to the grumpy Chef by the cauldron!",6000)};
+/* ---------- abilities ---------- */
+function jump(){if(coy>0){vy=12.5;jumps=1;coy=0;fx(p.x,p.y+.2,p.z,0xffffff,0,1,0,.4,.8)}else if(jumps<buff.maxJ){vy=11;jumps++;flap=.4;burst(p.x,p.y+.8,p.z,0xffffff,8,2)}}
+function bark(){if(st!="play"||bk>0)return;bk=.5;barks++;sBark();const r=buff.bark;
+const m=add(new T.TorusGeometry(1,.12,8,28),M(0xfff0a0,0xffee88),p.x,p.y+1,p.z);m.rotation.x=Math.PI/2;m.castShadow=false;rings.push({m,t:0,r});
+gn.forEach(g=>{const dx=g.m.position.x-p.x,dz=g.m.position.z-p.z,d=Math.hypot(dx,dz);if(d<r){g.st=buff.bark>10?5:3;g.kx=dx/d*12;g.kz=dz/d*12;burst(g.m.position.x,2,g.m.position.z,0xffee55,6,3)}});
+if(!ogre.dead){const dx=ogre.x-p.x,dz=ogre.z-p.z,d=Math.hypot(dx,dz);if(d<r+2){if(ogre.st>0){ogre.hp--;ogre.st+=1.2;sHit();burst(ogre.x,4,ogre.z,0xffee55,14,5);say("<b>Sir Lardalot:</b> Ow! My broth-belly!",2000);if(ogre.hp<=0){ogre.dead=true;ogre.st=0;og.rotation.z=1.4;og.position.y=-.8;drop("bay",ogre.x,1.2,ogre.z+3);say("Sir Lardalot flops over and the <b>Imperial Bay Leaf & Prime Shank</b> rolls out!",6000);sChime()}}else{ogre.x+=dx/d*3;ogre.z+=dz/d*3;ogre.state="idle";ogre.t=1.5}}}
+for(let i=crates.length-1;i>=0;i--){const c=crates[i],d=Math.hypot((c.x0+c.x1)/2-p.x,(c.z0+c.z1)/2-p.z);if(d<r){burst((c.x0+c.x1)/2,1,(c.z0+c.z1)/2,0xc08a40,12,4);drop("bowl",(c.x0+c.x1)/2,.4,(c.z0+c.z1)/2);S.remove(c.m);B.splice(B.indexOf(c),1);crates.splice(i,1)}}
+bells.forEach((b,i)=>{if(b.rung)return;const d=Math.hypot(b.x-p.x,b.y-p.y,b.z-p.z);if(d<r*.9&&(!b.tall||p.y>8)){b.rung=true;b.t=1;sBell();burst(b.x,b.y,b.z,0xffe060,14,4);const n=bells.filter(x=>x.rung).length;say("🔔 Bell "+n+" of 3 rings through the ruins!",3000);if(n==3){const q=plats[7];drop("dumpling",q.cx-1,q.top+.3,(q.z0+q.z1)/2+1);drop("onion",q.cx+1,q.top+.3,(q.z0+q.z1)/2-1);sChime();say("The bells chime in harmony… the <b>Golden Dumpling</b> and <b>Giant Onion</b> appear on the tower!",6000)}}})}
+function sniff(){if(st!="play")return;sn=7;tone(500,.15,"sine",.05,0,900);tone(600,.15,"sine",.05,.15,1000);for(const m of mounds){if(!m.dug&&Math.hypot(m.x-p.x,m.z-p.z)<3.2){m.dug=true;m.m.scale.y=.3;sDig();burst(m.x,1,m.z,0x8a5a2a,18,4);if(m.real){drop("paprika",m.x,.6,m.z);say("Bobo digs up the <b>Smoked Dragon Paprika</b>! It smells… dangerously delicious.",5000)}else{drop("bowl",m.x+1,.4,m.z);say("Just an old soup bone and a Mini Gulazh Bowl. Keep sniffing!",3500)}}}}
+function stirPress(){stirP=Math.min(1,stirP+.045);ladle.rotation.y+=.8;tone(200+stirP*400,.1,"triangle",.08);burst(0,3,0,0xffd060,3,4);$("stf").style.width=stirP*100+"%";if(Math.random()<.5)firework();if(stirP>=1){st="stir2";$("stir").style.display="none";portal.visible=true;sFan();for(let i=0;i<6;i++)setTimeout(firework,i*250);say("<b>Chef:</b> By my ladle… THE ROYAL GULAZH! The <b>Golden Swirl Portal</b> is open! Hop in, little dog!",8000);stewTarget.set(0xf2a31c);st="play"}}
+function firework(){const x=rnd(-8,8),y=rnd(9,14),z=rnd(-8,8),c=[0xff5555,0xffd24a,0x66ff99,0x66ccff,0xff88ff][Math.random()*5|0];burst(x,y,z,c,22,7);tone(rnd(300,900),.3,"sine",.04)}
+function deliver(){let any=false;for(const k of Object.keys(got)){if(got[k]==1){got[k]=2;delivered.push(k);any=true;const I=ING[k];stewTarget.set(I.c);if(k=="paprika")buff.speed=1.25;if(k=="dumpling")buff.maxJ=3;if(k=="onion")buff.bark=15;if(k=="bay"){buff.regen=true;hp=100}$("buffs").innerHTML+=I.buff+"<br>";sChime();burst(0,3.5,0,I.c,24,5);say("<b>"+I.n+"</b> plops into the cauldron! "+I.t,5000)}}
+if(any&&delivered.length==4){deliverT=2.5}}
+/* ---------- update ---------- */
+const hudObj=()=>{const g=got;let o;if(delivered.length==4)o=portal.visible?"Enter the Golden Swirl Portal!":"Stir the Gulazh!";else if(Object.values(g).includes(1))o="Return ingredients to the Grand Cauldron!";else if(!g.paprika)o="Whispering Pepper Woods (west): sniff the scent trail (R) & dig up the Smoked Dragon Paprika";else if(!g.dumpling)o="Clockwork Kitchen Ruins (north): climb the tower & Bark (F) the 3 bells";else if(!g.bay)o="Swamp-Keep Courtyard (east): make Sir Lardalot charge into a pillar, then Bark him!";else o="Return to the cauldron!";$("obj").innerHTML="<b>🍲 Objective</b><br>"+o+"<br><small>Ingredients in the pot: "+delivered.length+"/4</small>"};
+function step(dt){
+const tt=performance.now()/1000;
+for(const b of bales){}
+if(st=="title"){rot+=dt*.6;bobo.g.position.set(3,0,6);bobo.g.rotation.y=rot;const a=rot*.5;cam.position.set(1.5+Math.sin(a)*8,3.5,3+Math.cos(a)*8);cam.lookAt(1.5,1.8,3);anim(dt,0);common(dt,tt);return}
+if(st=="win"){ptime+=dt;const a=ptime*.3;cam.position.set(Math.sin(a)*9,3.5,12+Math.cos(a)*9);cam.lookAt(0,2.5,14);bobo.g.position.set(0,0,12);bobo.g.rotation.y=Math.PI;bobo.h.position.y=1.45-Math.abs(Math.sin(ptime*5))*.35;bobo.tl.rotation.y=Math.sin(ptime*14)*.8;if(Math.random()<dt*3)firework();common(dt,tt);return}
+if(st=="play"||st=="stir"){ptime+=dt}
+let ix=(K.d||K.arrowright?1:0)-(K.a||K.arrowleft?1:0),iz=(K.w||K.arrowup?1:0)-(K.s||K.arrowdown?1:0);if(st!="play"){ix=iz=0}
+yaw+=((K.q?1:0)-(K.e?1:0))*2*dt;
+const fx_=-Math.sin(yaw),fz_=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+let dx=fx_*iz+rx*ix,dz=fz_*iz+rz*ix;const mv=Math.hypot(dx,dz)>.1;if(mv){const L=Math.hypot(dx,dz);dx/=L;dz/=L}
+const sprint=(K.shift)&&mv&&stam>5;if(sprint)stam-=35*dt;else stam=Math.min(100,stam+22*dt);
+const sp=7*buff.speed*(sprint?1.7:1)*(boost>0?1.3:1);
+const k=1-Math.exp(-12*dt);vx+=((mv?dx*sp:0)-vx)*k;vz+=((mv?dz*sp:0)-vz)*k;
+if(mv){const ta=Math.atan2(dx,dz);let da=Math.atan2(Math.sin(ta-rot),Math.cos(ta-rot));rot+=da*Math.min(1,14*dt)}
+phys(dt);
+boost-=dt;bk-=dt;sn-=dt;inv-=dt;chefCd-=dt;flap-=dt;if(buff.regen)hp=Math.min(100,hp+2*dt);
+if(sprint&&Math.random()<.5)fx(p.x,.2,p.z,0xffffff,rnd(-1,1),1,rnd(-1,1),.4,.6);
+anim(dt,mv?Math.hypot(vx,vz):0);
+/* bales */
+for(const b of bales)if(Math.hypot(b.x-p.x,b.z-p.z)<2.2&&p.y<1.8&&vy<=0){vy=19;jumps=1;burst(b.x,1.6,b.z,0xe8c040,10,3)}
+/* chef */
+chef.rotation.y=Math.atan2(p.x-8,p.z+8);
+if(chefCd<=0&&Math.hypot(p.x-8,p.z+8)<7&&st=="play"){chefCd=25;const h=!got.paprika?"Find the Smoked Dragon Paprika in the Pepper Woods, west! Sniff with R, then dig the X mounds!":!got.dumpling?"The Kitchen Ruins up north! Climb the tower and BARK all three bells!":!got.bay?"Sir Lardalot hoards the broth in the swamp keep, east. Make him charge a pillar!":"Toss ’em in the pot, you fluffy menace!";say("<b>Grumpy Chef:</b> "+h,6000)}
+/* items */
+for(let i=items.length-1;i>=0;i--){const it=items[i];it.g.rotation.y+=dt*2;it.g.position.y=it.y+Math.sin(tt*3+i)*.12;if(it.type!="bowl"&&Math.random()<.2)fx(it.g.position.x+rnd(-.5,.5),it.g.position.y+1,it.g.position.z+rnd(-.5,.5),ING[it.type].c,0,1,0,.8,.4);
+if(Math.hypot(it.g.position.x-p.x,it.g.position.z-p.z)<1.6&&Math.abs(it.y-p.y)<2.5){S.remove(it.g);items.splice(i,1);if(it.type=="bowl"){bnum++;hp=Math.min(100,hp+30);boost=6;sChime();say("🍲 Mini Gulazh Bowl! Health up & zoomies boost!",2500);burst(p.x,1,p.z,0xff9a2a,10,3)}else{got[it.type]=1;sChime();burst(p.x,1.5,p.z,ING[it.type].c,24,5);say("Got the <b>"+ING[it.type].n+"</b>! "+(Object.keys(got).length>=3&&!got.bay?"":"Bring it to the Grand Cauldron.")+"",5000)}}}
+/* cauldron delivery */
+if(Math.hypot(p.x,p.z)<6&&st=="play")deliver();
+if(deliverT>0){deliverT-=dt;if(deliverT<=0){st="stir";stirP=0;$("stir").style.display="block";$("stf").style.width="0";p.set(0,0,4.5);rot=Math.PI;say("<b>Chef:</b> The pot’s full! Mash SPACE to stir, quick!",6000)}}
+/* enemies */
+for(const g of gn){const gp=g.m.position;if(g.st>0){g.st-=dt;g.m.rotation.z=1.4;g.m.position.y=.3;if(Math.random()<.1)fx(gp.x,2,gp.z,0xffee55,rnd(-1,1),1,rnd(-1,1),.5,.4)}else{g.m.rotation.z=0;const ex=p.x-gp.x,ez=p.z-gp.z,d=Math.hypot(ex,ez);gp.y=Math.abs(Math.sin(tt*8))*.15;if(d<22&&d>1.2&&st=="play"){gp.x+=ex/d*4.6*dt;gp.z+=ez/d*4.6*dt;g.m.rotation.y=Math.atan2(ex,ez)}if(d<1.5&&Math.abs(p.y-gp.y)<2)hurt(12)}
+gp.x+=g.kx*dt;gp.z+=g.kz*dt;g.kx*=.9;g.kz*=.9}
+ogreUpd(dt,tt);
+/* platforms & bells & misc */
+movP.dx=Math.sin(tt*.8)*2.5+movP.cx-((movP.x0+movP.x1)/2);movP.x0+=movP.dx;movP.x1+=movP.dx;movP.m.position.x+=movP.dx;
+gears.forEach((g,i)=>g.rotation.z+=dt*(i%2?1:-1)*.6);
+bells.forEach(b=>{if(b.t>0){b.t-=dt;b.b.rotation.z=Math.sin(tt*20)*b.t*.6}});
+if(sn>0){trail.forEach((s,i)=>{s.visible=true;const q=1+Math.sin(tt*5-i*.6)*.35;s.scale.setScalar(1.3*q);s.position.y=.8+Math.sin(tt*3+i)*.2})}else trail.forEach(s=>s.visible=false);
+mounds.forEach(m=>{m.m.rotation.y+=0});
+if(portal.visible&&Math.hypot(p.x,p.z-17)<2.8&&p.y<5&&st=="play")win();
+if(p.y<-5)respawn();
+cameraUpd(dt);common(dt,tt);hud();
+}
+function ogreUpd(dt,tt){const o=ogre;if(o.dead)return;const ex=p.x-o.x,ez=p.z-o.z,d=Math.hypot(ex,ez)||1;
+if(o.st>0){o.st-=dt;og.rotation.z=.9;if(Math.random()<.2)fx(o.x+rnd(-1,1),5,o.z+rnd(-1,1),0xffee55,0,1,0,.6,.5);if(o.st<=0){og.rotation.z=0;o.state="idle";o.t=2}}
+else{ogBody.material.emissive.setHex(o.state=="wind"?0xaa0000:0);
+if(o.state=="idle"){if(d<40&&d>3.5&&st=="play"){o.x+=ex/d*2.6*dt;o.z+=ez/d*2.6*dt}og.rotation.y=Math.atan2(ex,ez);o.t-=dt;if(o.t<=0&&d<35&&st=="play"){o.state="wind";o.t=.9}if(d<2.8&&Math.abs(p.y)<2.5)hurt(15)}
+else if(o.state=="wind"){og.rotation.y=Math.atan2(ex,ez);o.t-=dt;og.position.x=o.x+Math.sin(tt*60)*.1;if(o.t<=0){o.dx=ex/d;o.dz=ez/d;o.state="charge"}}
+else{o.x+=o.dx*17*dt;o.z+=o.dz*17*dt;og.rotation.y=Math.atan2(o.dx,o.dz);if(d<2.8&&Math.abs(p.y)<2.5)hurt(25);
+for(const q of pillars)if(Math.hypot(q.x-o.x,q.z-o.z)<3.2){o.st=5;o.state="idle";burst(o.x,4,o.z,0xccccbb,20,6);sHit();say("<b>THUD!</b> Sir Lardalot slams into a pillar and sees stars! Super Bark him!",5000);break}
+if(o.state=="charge"&&(Math.abs(o.x-SC.x)>19||Math.abs(o.z)>19)){o.state="idle";o.t=1.5;o.x=Math.max(SC.x-19,Math.min(SC.x+19,o.x));o.z=Math.max(-19,Math.min(19,o.z))}}}
+og.position.x=o.x;og.position.z=o.z;if(!o.dead)og.position.y=Math.abs(Math.sin(tt*5))*.1}
+function phys(dt){
+p.x+=vx*dt;p.z+=vz*dt;
+for(const b of B){if(p.y<b.top-.35&&p.y+.8>b.bot&&p.x>b.x0-.45&&p.x<b.x1+.45&&p.z>b.z0-.45&&p.z<b.z1+.45){const l=p.x-(b.x0-.45),r=b.x1+.45-p.x,f=p.z-(b.z0-.45),k=b.z1+.45-p.z,m=Math.min(l,r,f,k);if(m==l)p.x=b.x0-.45;else if(m==r)p.x=b.x1+.45;else if(m==f)p.z=b.z0-.45;else p.z=b.z1+.45}}
+vy-=32*dt;let ny=p.y+vy*dt,gy=0,ob=null;
+for(const b of B)if(p.x>b.x0-.2&&p.x<b.x1+.2&&p.z>b.z0-.2&&p.z<b.z1+.2&&b.top>gy&&b.top<=p.y+.4){gy=b.top;ob=b}
+if(vy<=0&&ny<=gy){p.y=gy;vy=0;coy=.12;jumps=0;if(ob&&ob.dx)p.x+=ob.dx}else{p.y=ny;coy-=dt}
+p.x=Math.max(-135,Math.min(135,p.x));p.z=Math.max(-135,Math.min(135,p.z))}
+function anim(dt,spd){const mv=spd>.5;ph+=spd*dt*1.5;bobo.g.position.copy(p);if(st!="title")bobo.g.rotation.y=rot;
+bobo.legs.forEach((l,i)=>l.rotation.x=mv?Math.sin(ph+(i%2?0:Math.PI)+(i>1?Math.PI:0))*.7:0);
+bobo.b.position.y=mv?Math.abs(Math.sin(ph))*.12:Math.sin(performance.now()/300)*.03;
+bobo.tl.rotation.y=Math.sin(performance.now()/(mv?60:180))*(mv?.9:.35);
+const fl=flap>0?Math.sin(performance.now()/25)*.8+.9:0;bobo.e1.rotation.z=-fl*.8+(mv?-.15:0);bobo.e2.rotation.z=fl*.8+(mv?.15:0);
+bobo.g.visible=!(inv>0&&Math.floor(performance.now()/80)%2)}
+function cameraUpd(dt){const d=9,cp=Math.cos(pitch);const tx=p.x+Math.sin(yaw)*cp*d,ty=p.y+1.6+Math.sin(pitch)*d,tz=p.z+Math.cos(yaw)*cp*d;cam.position.x+=(tx-cam.position.x)*Math.min(1,10*dt);cam.position.y+=(Math.max(.8,ty)-cam.position.y)*Math.min(1,10*dt);cam.position.z+=(tz-cam.position.z)*Math.min(1,10*dt);cam.lookAt(p.x,p.y+1.3,p.z)}
+function common(dt,tt){updFX(dt);
+stew.material.color.lerp(stewTarget,dt*1.5);stew.position.y=2.55+Math.sin(tt*4)*.04;ladle.rotation.y+=dt*(st=="stir"?3:.8);
+const n=delivered.length;if(Math.random()<.25+n*.25)fx(rnd(-1.4,1.4),2.7,rnd(-1.4,1.4),stew.material.color.getHex(),rnd(-.3,.3),rnd(1.5,3),rnd(-.3,.3),1.2,.9);
+if(AC&&Math.random()<dt*1.5&&Math.hypot(p.x,p.z)<15)tone(rnd(180,320),.1,"sine",.04,0,rnd(300,500));
+if(portal.visible){pr1.rotation.z+=dt*2;pr2.rotation.z-=dt*3;portal.rotation.y=Math.sin(tt)*.3;if(Math.random()<.4)fx(rnd(-2,2),3+rnd(-2,2),17,0xffcc33,0,.5,0,1,.6)}
+for(let i=rings.length-1;i>=0;i--){const r=rings[i];r.t+=dt*2.2;const s=1+r.t*r.r*.9;r.m.scale.set(s,s,1);r.m.position.x=p.x;r.m.position.z=p.z;r.m.material.opacity=1-r.t;r.m.material.transparent=true;if(r.t>=1){S.remove(r.m);rings.splice(i,1)}}
+sun.position.set(p.x+30,45,p.z+15);sun.target.position.copy(p);
+let lastO="";
+}
+function hud(){$("hpf").style.width=Math.max(0,hp)+"%";$("spf").style.width=stam+"%";$("bn").textContent=bnum;hudObj()}
+function win(){st="win";ptime=0;$("stir").style.display="none";sFan();say("<b>Bobo:</b> *nom nom nom* Best. Gulazh. EVER.",9000);const s=(performance.now()-t0)/1000;const m=Math.floor(s/60),c=Math.floor(s%60);
+$("stats").innerHTML="Time: <b>"+m+"m "+c+"s</b><br>Mini bowls collected: <b>"+bnum+"</b><br>Super Barks used: <b>"+barks+"</b><br><small>Bobo is home. Gulazh is eternal.</small>";setTimeout(()=>$("end").classList.remove("h"),3500)}
+let last=performance.now();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000);last=t;if(!paused)step(dt);R.render(S,cam)}
+torch(54,-5);torch(54,5);torch(96,-20);torch(96,20);
+loop(last);
+</script></body></html>
